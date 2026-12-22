@@ -1,160 +1,142 @@
-# ydgogo
+# Go Garret 後端
 
-This project contains source code and supporting files for a serverless application that you can deploy with the AWS Serverless Application Model (AWS SAM) command line interface (CLI). It includes the following files and folders:
+[Go Garret](https://go-garret.com) 圍棋棋譜網站的後端 API：處理 Google 登入，以及使用者棋譜的新增、讀取、更新、刪除。用 AWS SAM 部署成無伺服器架構。
 
-- `src` - Code for the application's Lambda function.
-- `events` - Invocation events that you can use to invoke the function.
-- `__tests__` - Unit tests for the application code. 
-- `template.yaml` - A template that defines the application's AWS resources.
+前端在另一個 repo：[ydgogo](https://github.com/YellowD54321/ydgogo)。
 
-The application uses several AWS resources, including Lambda functions, an API Gateway API, and Amazon DynamoDB tables. These resources are defined in the `template.yaml` file in this project. You can update the template to add AWS resources through the same deployment process that updates your application code.
+## 架構
 
-If you prefer to use an integrated development environment (IDE) to build and test your application, you can use the AWS Toolkit.  
-The AWS Toolkit is an open-source plugin for popular IDEs that uses the AWS SAM CLI to build and deploy serverless applications on AWS. The AWS Toolkit also adds step-through debugging for Lambda function code. 
+```mermaid
+flowchart LR
+  FE["前端 React SPA"]
+  APIGW["API Gateway<br/>自訂網域"]
+  Auth["登入 / 註冊 Lambda"]
+  Records["棋譜 CRUD Lambda x5"]
+  DDB[("DynamoDB<br/>單表設計")]
+  SSM["SSM Parameter Store<br/>Google Client ID、JWT 密鑰"]
+  Google["Google<br/>ID Token 驗證"]
 
-To get started, see the following:
+  FE -- "REST" --> APIGW
+  APIGW --> Auth
+  APIGW --> Records
+  Auth -- "驗證 ID Token" --> Google
+  Auth --> DDB
+  Records --> DDB
+  Auth -. "讀取設定" .-> SSM
+  Records -. "讀取設定" .-> SSM
+```
 
-* [CLion](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [GoLand](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [IntelliJ](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [WebStorm](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [Rider](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [PhpStorm](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [PyCharm](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [RubyMine](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [DataGrip](https://docs.aws.amazon.com/toolkit-for-jetbrains/latest/userguide/welcome.html)
-* [VS Code](https://docs.aws.amazon.com/toolkit-for-vscode/latest/userguide/welcome.html)
-* [Visual Studio](https://docs.aws.amazon.com/toolkit-for-visual-studio/latest/user-guide/welcome.html)
+- **API Gateway：** 一個 REST API，部署 stage 由 `Stage` 參數決定，有設定 `DomainName` 時會自動建立 ACM 憑證、自訂網域和 Route 53 紀錄。
+- **Lambda：** 7 支函式，Node.js 22、TypeScript，用 esbuild 打包，一支函式對應一個 API。
+- **DynamoDB：** 一張表放所有資料（單表設計），按請求計費，開啟時間點還原（PITR）。
+- **SSM Parameter Store：** Google Client ID 和 JWT 密鑰沒有透過環境變數傳入時，Lambda 從 `/ydgogo/google-client-id`、`/ydgogo/jwt-secret` 讀取，並在同一個執行環境內快取。
 
-## Deploy the sample application
+### 登入流程
 
-The AWS SAM CLI is an extension of the AWS CLI that adds functionality for building and testing Lambda applications. It uses Docker to run your functions in an Amazon Linux environment that matches Lambda. It can also emulate your application's build environment and API.
+1. 前端用 Google 登入取得 ID Token，呼叫 `POST /login/googleOauth`。
+2. 後端用 `google-auth-library` 驗證 ID Token，再用 Google 的 `sub` 查 GSI `byGoogleSub-gsi` 找使用者。
+3. 找到就簽發 JWT（HS256，7 天有效）回傳；找不到回 404，前端會先呼叫 `POST /register/googleOauth` 註冊再登入。
+4. 之後的棋譜 API 都帶 `Authorization: Bearer <JWT>`，由 `src/middleware/authMiddleware.ts` 驗證。
 
-To use the AWS SAM CLI, you need the following tools:
+### DynamoDB 單表設計
 
-* AWS SAM CLI - [Install the AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-install.html).
-* Node.js - [Install Node.js 22](https://nodejs.org/en/), including the npm package management tool.
-* Docker - [Install Docker community edition](https://hub.docker.com/search/?type=edition&offering=community).
+| 資料 | PK | SK | 其他欄位 |
+| --- | --- | --- | --- |
+| 使用者資料 | `USER#<userId>` | `PROFILE` | userId、createdAt、updatedAt |
+| Google 登入綁定 | `USER#<userId>` | `AUTH#GOOGLE` | `googleSub`（GSI 的 key）、email |
+| 棋譜 | `USER#<userId>` | `RECORD#<recordId>` | title、gameTree、createdAt、updatedAt、deletedAt |
 
-To build and deploy your application for the first time, run the following in your shell:
+- 同一個使用者的資料都在同一個 partition，列出棋譜只要一次 `Query`（`PK = USER#<userId>` 且 `SK` 開頭是 `RECORD#`）。
+- GSI `byGoogleSub-gsi` 以 `googleSub` 為 key，登入時用 Google 帳號反查使用者。
+- 刪除是軟刪除：寫入 `deletedAt`，查詢時排除。
+
+## API
+
+| 方法 | 路徑 | 需要 JWT | 說明 | 成功回應 |
+| --- | --- | --- | --- | --- |
+| POST | `/register/googleOauth` | 否 | 用 Google ID Token 註冊，已註冊回 409 | 201 |
+| POST | `/login/googleOauth` | 否 | 用 Google ID Token 登入，回傳 JWT，未註冊回 404 | 200 |
+| GET | `/records` | 是 | 列出自己的棋譜，可帶 `limit`、`cursor` 分頁 | 200 |
+| GET | `/records/{recordId}` | 是 | 取得單一棋譜（含 gameTree） | 200 |
+| POST | `/records` | 是 | 新增棋譜，body 需要 `title`、`gameTree` | 201 |
+| PUT | `/records/{recordId}` | 是 | 更新棋譜的 `title`、`gameTree` | 200 |
+| DELETE | `/records/{recordId}` | 是 | 軟刪除棋譜 | 204 |
+
+錯誤回應格式為 `{ "error": "<訊息>" }`。request 與 response 的完整欄位見 [docs/records/records-api-spec.md](docs/records/records-api-spec.md)。
+
+## 專案結構
+
+```
+src/
+  handlers/     每支 Lambda 的進入點（login、register、records）
+  services/     Google 驗證、JWT、棋譜資料存取、SSM 讀取
+  middleware/   JWT 驗證
+  constants/    DynamoDB key 前綴等常數
+  utils/        DynamoDB client、回應格式
+events/         sam local invoke 用的測試事件
+docs/           API 規格與設計文件
+template.yaml   所有 AWS 資源的定義
+samconfig.toml  dev、prod 的部署設定
+```
+
+`src/handlers/images/` 的棋盤圖片產生功能還在開發中，尚未加進 `template.yaml`，可以用 `npm run dev:image` 在本機測試。
+
+## 本機開發
+
+需要 Node.js、Docker 和 [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)。
 
 ```bash
-sam build
-sam deploy --guided
+npm install
 ```
 
-The first command will build the source of your application. The second command will package and deploy your application to AWS, with a series of prompts:
-
-* **Stack Name**: The name of the stack to deploy to CloudFormation. This should be unique to your account and region, and a good starting point would be something matching your project name.
-* **AWS Region**: The AWS region you want to deploy your app to.
-* **Confirm changes before deploy**: If set to yes, any change sets will be shown to you before execution for manual review. If set to no, the AWS SAM CLI will automatically deploy application changes.
-* **Allow SAM CLI IAM role creation**: Many AWS SAM templates, including this example, create AWS IAM roles required for the AWS Lambda function(s) included to access AWS services. By default, these are scoped down to minimum required permissions. To deploy an AWS CloudFormation stack which creates or modifies IAM roles, the `CAPABILITY_IAM` value for `capabilities` must be provided. If permission isn't provided through this prompt, to deploy this example you must explicitly pass `--capabilities CAPABILITY_IAM` to the `sam deploy` command.
-* **Save arguments to samconfig.toml**: If set to yes, your choices will be saved to a configuration file inside the project, so that in the future you can just re-run `sam deploy` without parameters to deploy changes to your application.
-
-The API Gateway endpoint API will be displayed in the outputs when the deployment is complete.
-
-## Use the AWS SAM CLI to build and test locally
-
-Build your application by using the `sam build` command.
+在專案根目錄建立 `.env`（已在 `.gitignore` 中）：
 
 ```bash
-my-application$ sam build
+GOOGLE_CLIENT_ID=你的 Google OAuth Client ID
 ```
-
-The AWS SAM CLI installs dependencies that are defined in `package.json`, creates a deployment package, and saves it in the `.aws-sam/build` folder.
-
-Test a single function by invoking it directly with a test event. An event is a JSON document that represents the input that the function receives from the event source. Test events are included in the `events` folder in this project.
-
-Run functions locally and invoke them with the `sam local invoke` command.
 
 ```bash
-my-application$ sam local invoke putItemFunction --event events/event-post-item.json
-my-application$ sam local invoke getAllItemsFunction --event events/event-get-all-items.json
+npm run db:up    # 用 Docker 啟動 DynamoDB Local（port 8000）
+npm run dev      # sam local start-api，API 在 http://localhost:3000
+npm run db:down  # 關掉 DynamoDB Local
 ```
 
-The AWS SAM CLI can also emulate your application's API. Use the `sam local start-api` command to run the API locally on port 3000.
+`sam local` 執行時，Lambda 會改連 Docker 網路裡的 DynamoDB Local（`http://ddb-local:8000`）。其他指令：
 
 ```bash
-my-application$ sam local start-api
-my-application$ curl http://localhost:3000/
+npm run sam:local:test   # 用 events/ 裡的事件單獨呼叫註冊函式
+npm run sam:validate     # 檢查 template.yaml
+npm run lint             # ESLint
 ```
 
-The AWS SAM CLI reads the application template to determine the API's routes and the functions that they invoke. The `Events` property on each function's definition includes the route and method for each path.
-
-```yaml
-      Events:
-        Api:
-          Type: Api
-          Properties:
-            Path: /
-            Method: GET
-```
-
-## Add a resource to your application
-The application template uses AWS SAM to define application resources. AWS SAM is an extension of AWS CloudFormation with a simpler syntax for configuring common serverless application resources, such as functions, triggers, and APIs. For resources that aren't included in the [AWS SAM specification](https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md), you can use the standard [AWS CloudFormation resource types](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-template-resource-type-ref.html).
-
-Update `template.yaml` to add a dead-letter queue to your application. In the **Resources** section, add a resource named **MyQueue** with the type **AWS::SQS::Queue**. Then add a property to the **AWS::Serverless::Function** resource named **DeadLetterQueue** that targets the queue's Amazon Resource Name (ARN), and a policy that grants the function permission to access the queue.
-
-```
-Resources:
-  MyQueue:
-    Type: AWS::SQS::Queue
-  getAllItemsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: src/handlers/get-all-items.getAllItemsHandler
-      Runtime: nodejs22.x
-      DeadLetterQueue:
-        Type: SQS 
-        TargetArn: !GetAtt MyQueue.Arn
-      Policies:
-        - SQSSendMessagePolicy:
-            QueueName: !GetAtt MyQueue.QueueName
-```
-
-The dead-letter queue is a location for Lambda to send events that could not be processed. It's only used if you invoke your function asynchronously, but it's useful here to show how you can modify your application's resources and function configuration.
-
-Deploy the updated application.
+## 測試
 
 ```bash
-my-application$ sam deploy
+npm test             # Jest 單元測試
+npm run test:watch   # watch 模式
 ```
 
-Open the [**Applications**](https://console.aws.amazon.com/lambda/home#/applications) page of the Lambda console, and choose your application. When the deployment completes, view the application resources on the **Overview** tab to see the new resource. Then, choose the function to see the updated configuration that specifies the dead-letter queue.
+測試用 Jest 的 `jest.mock` 模擬 DynamoDB 和其他外部服務，不需要連到真的 AWS 或 DynamoDB Local。
 
-## Fetch, tail, and filter Lambda function logs
+## 部署
 
-To simplify troubleshooting, the AWS SAM CLI has a command called `sam logs`. `sam logs` lets you fetch logs that are generated by your Lambda function from the command line. In addition to printing the logs on the terminal, this command has several nifty features to help you quickly find the bug.
+部署到 AWS 區域 `ap-southeast-2`，設定在 `samconfig.toml`。
 
-**NOTE:** This command works for all Lambda functions, not just the ones you deploy using AWS SAM.
+第一次部署前，先在 SSM Parameter Store 建立兩個 SecureString 參數：
 
 ```bash
-my-application$ sam logs -n putItemFunction --stack-name sam-app --tail
+aws ssm put-parameter --name "/ydgogo/google-client-id" --type SecureString \
+  --value "<Google OAuth Client ID>" --region ap-southeast-2
+
+aws ssm put-parameter --name "/ydgogo/jwt-secret" --type SecureString \
+  --value "<JWT 簽章用的密鑰>" --region ap-southeast-2
 ```
-
-**NOTE:** This uses the logical name of the function within the stack. This is the correct name to use when searching logs inside an AWS Lambda function within a CloudFormation stack, even if the deployed function name varies due to CloudFormation's unique resource name generation.
-
-You can find more information and examples about filtering Lambda function logs in the [AWS SAM CLI documentation](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-logging.html).
-
-## Unit tests
-
-Tests are defined in the `__tests__` folder in this project. Use `npm` to install the [Jest test framework](https://jestjs.io/) and run unit tests.
 
 ```bash
-my-application$ npm install
-my-application$ npm run test
+npm run deploy:dev    # sam build && sam deploy --config-env dev（stack：ydgogo）
+npm run deploy:prod   # sam build && sam deploy --config-env prod（stack：ydgogo-prod）
 ```
 
-## Cleanup
+部署時會顯示 change set 等你確認。完成後 CloudFormation 的 Outputs 會列出 API 網址和 DynamoDB 表名。
 
-To delete the sample application that you created, use the AWS CLI. Assuming you used your project name for the stack name, you can run the following:
-
-```bash
-sam delete --stack-name ydgogo
-```
-
-## Resources
-
-For an introduction to the AWS SAM specification, the AWS SAM CLI, and serverless application concepts, see the [AWS SAM Developer Guide](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/what-is-sam.html).
-
-Next, you can use the AWS Serverless Application Repository to deploy ready-to-use apps that go beyond Hello World samples and learn how authors developed their applications. For more information, see the [AWS Serverless Application Repository main page](https://aws.amazon.com/serverless/serverlessrepo/) and the [AWS Serverless Application Repository Developer Guide](https://docs.aws.amazon.com/serverlessrepo/latest/devguide/what-is-serverlessrepo.html).
+更多本機與部署細節見 [SETUP.md](SETUP.md)。
