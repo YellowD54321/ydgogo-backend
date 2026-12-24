@@ -159,7 +159,9 @@ export const updateRecord = async (
         },
         UpdateExpression:
           'SET title = :title, gameTree = :gameTree, updatedAt = :updatedAt',
-        ConditionExpression: 'attribute_exists(PK)',
+        // 已刪除（有 deletedAt）的棋譜不能再更新
+        ConditionExpression:
+          'attribute_exists(PK) AND attribute_not_exists(deletedAt)',
         ExpressionAttributeValues: {
           ':title': title,
           ':gameTree': gameTree,

@@ -213,6 +213,37 @@ describe('googleRegisterHandler', () => {
       expect(result).toEqual(mockErrorResponse);
     });
 
+    it('should return 409 error when a concurrent registration wins the conditional write', async () => {
+      const mockGoogleUserInfo = {
+        sub: TEST_CONSTANTS.GOOGLE_USER_ID,
+        email: TEST_CONSTANTS.TEST_EMAIL,
+      };
+
+      const existsError = new Error('User already exists');
+      existsError.name = 'UserAlreadyExistsError';
+
+      const mockErrorResponse = {
+        statusCode: 409,
+        body: JSON.stringify({
+          error: TEST_CONSTANTS.ERROR_MESSAGES.USER_ALREADY_EXISTS,
+        }),
+      };
+
+      mockVerifyGoogleIdToken.mockResolvedValue(mockGoogleUserInfo);
+      mockCheckExistingUser.mockResolvedValue(false);
+      mockCreateNewUser.mockRejectedValue(existsError);
+      mockCreateErrorResponse.mockReturnValue(mockErrorResponse);
+
+      const result = await googleRegisterHandler(mockEvent, mockContext);
+
+      expect(mockCreateNewUser).toHaveBeenCalledWith(mockGoogleUserInfo);
+      expect(mockCreateErrorResponse).toHaveBeenCalledWith(
+        409,
+        TEST_CONSTANTS.ERROR_MESSAGES.USER_ALREADY_EXISTS
+      );
+      expect(result).toEqual(mockErrorResponse);
+    });
+
     it('should return 500 error when verifyGoogleIdToken fails', async () => {
       mockVerifyGoogleIdToken.mockRejectedValue(
         new Error(TEST_CONSTANTS.ERROR_MESSAGES.INVALID_GOOGLE_TOKEN)

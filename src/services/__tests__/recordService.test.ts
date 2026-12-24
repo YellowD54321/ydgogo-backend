@@ -287,13 +287,14 @@ describe('recordService', () => {
             PK: `${USER_CONFIG.PK_PREFIX}${MOCK_USER_ID}`,
             SK: `${RECORD_CONFIG.SK_PREFIX}${MOCK_RECORD_ID}`,
           },
-          ConditionExpression: 'attribute_exists(PK)',
+          ConditionExpression:
+            'attribute_exists(PK) AND attribute_not_exists(deletedAt)',
           ReturnValues: 'ALL_NEW',
         })
       );
     });
 
-    it('should return null when record does not exist', async () => {
+    it('should return null when record does not exist or is deleted', async () => {
       const error = new Error('ConditionalCheckFailedException');
       error.name = 'ConditionalCheckFailedException';
       mockSend.mockRejectedValue(error);
