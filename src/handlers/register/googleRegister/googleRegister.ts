@@ -9,6 +9,7 @@ import {
   createNewUser,
 } from '@/services/googleService';
 import { createErrorResponse, createSuccessResponse } from '@/utils';
+import { USER_ALREADY_EXISTS_ERROR } from '@/constants/db';
 
 interface RegisterRequest {
   idToken: string;
@@ -45,6 +46,11 @@ export const googleRegisterHandler = async (
       },
     });
   } catch (error) {
+    // 同時送出兩次註冊時，先查沒查到，但寫入時被條件擋下
+    if (error instanceof Error && error.name === USER_ALREADY_EXISTS_ERROR) {
+      return createErrorResponse(409, 'User already exists');
+    }
+
     console.error('Error in googleRegisterHandler:', error);
 
     return createErrorResponse(500, 'Internal server error');

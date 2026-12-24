@@ -4,7 +4,7 @@ import {
   checkExistingUser,
   createNewUser,
 } from '../googleService';
-import { USER_CONFIG } from '../../constants/db';
+import { USER_CONFIG, USER_ALREADY_EXISTS_ERROR } from '../../constants/db';
 
 const mockVerifyIdToken = jest.fn();
 jest.mock('google-auth-library', () => ({
@@ -16,7 +16,7 @@ jest.mock('google-auth-library', () => ({
 const mockSend = jest.fn();
 jest.mock('@aws-sdk/lib-dynamodb', () => ({
   QueryCommand: jest.fn().mockImplementation((params) => params),
-  BatchWriteCommand: jest.fn().mockImplementation((params) => params),
+  TransactWriteCommand: jest.fn().mockImplementation((params) => params),
 }));
 
 const mockTableName = 'test-table';
@@ -272,49 +272,105 @@ describe('Google Service', () => {
 
       expect(result).toEqual({
         userId: mockUserId,
+        email: mockEmail,
         createdAt: mockDate,
       });
 
       expect(mockSend).toHaveBeenCalledWith({
-        RequestItems: {
-          [mockTableName]: [
-            {
-              PutRequest: {
-                Item: {
-                  PK: `${USER_CONFIG.PK_PREFIX}${mockUserId}`,
-                  SK: USER_CONFIG.SK_PROFILE,
-                  userId: mockUserId,
-                  createdAt: mockDate,
-                  updatedAt: mockDate,
-                },
+        TransactItems: [
+          {
+            Put: {
+              TableName: mockTableName,
+              Item: {
+                PK: `${USER_CONFIG.GOOGLE_SUB_PK_PREFIX}${mockGoogleSub}`,
+                SK: USER_CONFIG.GOOGLE_SUB_SK,
+                userId: mockUserId,
+                createdAt: mockDate,
               },
+              ConditionExpression: 'attribute_not_exists(PK)',
             },
-            {
-              PutRequest: {
-                Item: {
-                  PK: `${USER_CONFIG.PK_PREFIX}${mockUserId}`,
-                  SK: USER_CONFIG.AUTH_GOOGLE,
-                  googleSub: mockGoogleSub,
-                  email: mockEmail,
-                  authProvider: 'Google',
-                },
+          },
+          {
+            Put: {
+              TableName: mockTableName,
+              Item: {
+                PK: `${USER_CONFIG.PK_PREFIX}${mockUserId}`,
+                SK: USER_CONFIG.SK_PROFILE,
+                userId: mockUserId,
+                createdAt: mockDate,
+                updatedAt: mockDate,
               },
+              ConditionExpression: 'attribute_not_exists(PK)',
             },
-          ],
-        },
+          },
+          {
+            Put: {
+              TableName: mockTableName,
+              Item: {
+                PK: `${USER_CONFIG.PK_PREFIX}${mockUserId}`,
+                SK: USER_CONFIG.AUTH_GOOGLE,
+                googleSub: mockGoogleSub,
+                email: mockEmail,
+                authProvider: 'Google',
+              },
+              ConditionExpression: 'attribute_not_exists(PK)',
+            },
+          },
+        ],
       });
     });
 
-    it('should throw error when DynamoDB BatchWrite fails', async () => {
+    it('should throw UserAlreadyExistsError when the Google account is already registered', async () => {
       const googleUserInfo = {
         sub: mockGoogleSub,
         email: mockEmail,
       };
 
-      mockSend.mockRejectedValue(new Error('BatchWrite failed'));
+      const error = Object.assign(new Error('Transaction cancelled'), {
+        name: 'TransactionCanceledException',
+        CancellationReasons: [
+          { Code: 'ConditionalCheckFailed' },
+          { Code: 'None' },
+          { Code: 'None' },
+        ],
+      });
+      mockSend.mockRejectedValue(error);
+
+      await expect(createNewUser(googleUserInfo)).rejects.toMatchObject({
+        name: USER_ALREADY_EXISTS_ERROR,
+        message: 'User already exists',
+      });
+    });
+
+    it('should rethrow when the transaction is cancelled for another reason', async () => {
+      const googleUserInfo = {
+        sub: mockGoogleSub,
+        email: mockEmail,
+      };
+
+      const error = Object.assign(new Error('Transaction cancelled'), {
+        name: 'TransactionCanceledException',
+        CancellationReasons: [
+          { Code: 'None' },
+          { Code: 'ConditionalCheckFailed' },
+          { Code: 'None' },
+        ],
+      });
+      mockSend.mockRejectedValue(error);
+
+      await expect(createNewUser(googleUserInfo)).rejects.toBe(error);
+    });
+
+    it('should throw error when DynamoDB TransactWrite fails', async () => {
+      const googleUserInfo = {
+        sub: mockGoogleSub,
+        email: mockEmail,
+      };
+
+      mockSend.mockRejectedValue(new Error('TransactWrite failed'));
 
       await expect(createNewUser(googleUserInfo)).rejects.toThrow(
-        'BatchWrite failed'
+        'TransactWrite failed'
       );
     });
   });

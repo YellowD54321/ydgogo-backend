@@ -1,10 +1,14 @@
 import { OAuth2Client } from 'google-auth-library';
 import { GOOGLE_TOKEN_ISSUERS } from '@/constants';
-import { QueryCommand, BatchWriteCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  QueryCommand,
+  TransactWriteCommand,
+  GetCommand,
+} from '@aws-sdk/lib-dynamodb';
 import { getDynamoDBClient, getTableName, getGsiGoogleSubName } from '@/utils';
 import { getGoogleClientId } from '@/services/ssmService';
 import { v7 as uuidv7 } from 'uuid';
-import { USER_CONFIG } from '@/constants/db';
+import { USER_CONFIG, USER_ALREADY_EXISTS_ERROR } from '@/constants/db';
 
 export interface GoogleUserInfo {
   sub: string;
@@ -119,9 +123,17 @@ export const checkExistingUser = async (googleSub: string): Promise<any> => {
   }
 };
 
+/**
+ * 建立新使用者。
+ * 用 TransactWrite 一次寫入三筆（全部成功或全部失敗）：
+ * - 使用者 PROFILE
+ * - Google 登入資料
+ * - 以 googleSub 為 key 的佔位資料，條件為不存在，
+ *   同一個 Google 帳號同時註冊兩次時，第二次會失敗並丟出 UserAlreadyExistsError
+ */
 export const createNewUser = async (
   googleUserInfo: GoogleUserInfo
-): Promise<any> => {
+): Promise<{ userId: string; email: string; createdAt: string }> => {
   try {
     const db = getDynamoDBClient();
     const tableName = getTableName();
@@ -130,47 +142,81 @@ export const createNewUser = async (
     const userPK = `${USER_CONFIG.PK_PREFIX}${userId}`;
     const now = new Date().toISOString();
 
-    const requestItems = [
-      {
-        PutRequest: {
-          Item: {
-            PK: userPK,
-            SK: USER_CONFIG.SK_PROFILE,
-            userId: userId,
-            createdAt: now,
-            updatedAt: now,
+    const transactParams = {
+      TransactItems: [
+        {
+          Put: {
+            TableName: tableName,
+            Item: {
+              PK: `${USER_CONFIG.GOOGLE_SUB_PK_PREFIX}${googleUserInfo.sub}`,
+              SK: USER_CONFIG.GOOGLE_SUB_SK,
+              userId: userId,
+              createdAt: now,
+            },
+            ConditionExpression: 'attribute_not_exists(PK)',
           },
         },
-      },
-      {
-        PutRequest: {
-          Item: {
-            PK: userPK,
-            SK: USER_CONFIG.AUTH_GOOGLE,
-            googleSub: googleUserInfo.sub,
-            email: googleUserInfo.email,
-            authProvider: 'Google',
+        {
+          Put: {
+            TableName: tableName,
+            Item: {
+              PK: userPK,
+              SK: USER_CONFIG.SK_PROFILE,
+              userId: userId,
+              createdAt: now,
+              updatedAt: now,
+            },
+            ConditionExpression: 'attribute_not_exists(PK)',
           },
         },
-      },
-    ];
-
-    const batchParams = {
-      RequestItems: {
-        [tableName]: requestItems,
-      },
+        {
+          Put: {
+            TableName: tableName,
+            Item: {
+              PK: userPK,
+              SK: USER_CONFIG.AUTH_GOOGLE,
+              googleSub: googleUserInfo.sub,
+              email: googleUserInfo.email,
+              authProvider: 'Google',
+            },
+            ConditionExpression: 'attribute_not_exists(PK)',
+          },
+        },
+      ],
     };
 
-    await db.send(new BatchWriteCommand(batchParams));
+    try {
+      await db.send(new TransactWriteCommand(transactParams));
+    } catch (error: unknown) {
+      if (isGoogleSubTaken(error)) {
+        const existsError = new Error('User already exists');
+        existsError.name = USER_ALREADY_EXISTS_ERROR;
+        throw existsError;
+      }
+      throw error;
+    }
 
     return {
       userId,
+      email: googleUserInfo.email,
       createdAt: now,
     };
   } catch (error) {
     console.error('Error createNewUser:', error);
     throw error;
   }
+};
+
+/**
+ * TransactWrite 失敗時，判斷是不是 googleSub 佔位資料的條件不成立（第一筆）。
+ */
+const isGoogleSubTaken = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  if (error.name !== 'TransactionCanceledException') return false;
+  const reasons = (error as Error & {
+    CancellationReasons?: { Code?: string }[];
+  }).CancellationReasons;
+  return reasons?.[0]?.Code === 'ConditionalCheckFailed';
 };
 
 export const getUserProfile = async (userId: string): Promise<any> => {
