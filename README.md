@@ -118,6 +118,10 @@ npm run test:watch   # watch 模式
 
 測試用 Jest 的 `jest.mock` 模擬 DynamoDB 和其他外部服務，不需要連到真的 AWS 或 DynamoDB Local。
 
+### CI
+
+每個 pull request 和 push 到 `master` 時，GitHub Actions（`.github/workflows/ci.yml`）會用 Node.js 22 跑 `npm run lint`、`npm test` 和 `npm run build`。部署仍然是手動用 SAM，CI 不會碰 AWS。
+
 ## 部署
 
 部署到 AWS 區域 `ap-southeast-2`，設定在 `samconfig.toml`。
