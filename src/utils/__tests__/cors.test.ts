@@ -11,12 +11,12 @@ describe('CORS origin', () => {
     }
   });
 
-  it('defaults to go-garret.com instead of allowing every origin', () => {
+  it('defaults to www.go-garret.com instead of allowing every origin', () => {
     delete process.env['ALLOWED_ORIGIN'];
 
-    expect(getAllowedOrigin()).toBe('https://go-garret.com');
+    expect(getAllowedOrigin()).toBe('https://www.go-garret.com');
     expect(createResponse(200, {}).headers?.['Access-Control-Allow-Origin']).toBe(
-      'https://go-garret.com'
+      'https://www.go-garret.com'
     );
   });
 
