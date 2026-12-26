@@ -513,8 +513,7 @@ Globals:
     # Every function sits behind API Gateway, which waits at most 29 seconds,
     # so a longer Lambda timeout only keeps a timed-out request running.
     Timeout: 29
-    # 128 MB made cold starts slow; Lambda gives more CPU with more memory.
-    MemorySize: 512
+    MemorySize: 128
     Tracing: Active
     LoggingConfig:
       LogFormat: JSON
