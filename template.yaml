@@ -27,6 +27,12 @@ Parameters:
     Type: String
     Default: ''
     Description: Route 53 Hosted Zone ID for the domain
+  CorsAllowOrigin:
+    Type: String
+    Default: 'https://go-garret.com'
+    Description: >-
+      The only browser origin allowed to call the API. sam local overrides it
+      with http://localhost:5173 (see samconfig.toml).
 
 Conditions:
   HasCustomDomain: !Not [!Equals [!Ref DomainName, '']]
@@ -48,9 +54,26 @@ Resources:
       StageName: !Ref Stage
       TracingEnabled: true
       Cors:
-        AllowMethods: "'*'"
-        AllowHeaders: "'*'"
-        AllowOrigin: "'*'"
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: !Sub "'${CorsAllowOrigin}'"
+      # Throttle every route to limit abuse and cost
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          ThrottlingRateLimit: 10
+          ThrottlingBurstLimit: 20
+      # Errors produced by API Gateway itself (e.g. 429 when throttled) also
+      # carry the CORS header, so the browser can read them
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${CorsAllowOrigin}'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${CorsAllowOrigin}'"
 
   ApiCustomDomain:
     Type: AWS::ApiGateway::DomainName
@@ -515,5 +538,8 @@ Globals:
     Timeout: 29
     MemorySize: 128
     Tracing: Active
+    Environment:
+      Variables:
+        ALLOWED_ORIGIN: !Ref CorsAllowOrigin
     LoggingConfig:
       LogFormat: JSON

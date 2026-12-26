@@ -25,7 +25,7 @@ watch = true
 
 [default.local_start_api.parameters]
 warm_containers = "EAGER"
-parameter_overrides = "GoogleClientId=\"${GOOGLE_CLIENT_ID}\""
+parameter_overrides = "GoogleClientId=\"${GOOGLE_CLIENT_ID}\" CorsAllowOrigin=\"http://localhost:5173\""
 
 [default.local_start_lambda.parameters]
 warm_containers = "EAGER"
