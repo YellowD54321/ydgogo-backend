@@ -58,7 +58,14 @@ jobs:
           use-installer: true
 
       - name: SAM build
-        run: sam build
+        # sam build bundles with esbuild. Its own npm install only installs
+        # production dependencies, so it cannot see esbuild (a devDependency).
+        # Put the project's node_modules/.bin on PATH so sam uses the esbuild
+        # version pinned in package-lock.json.
+        run: |
+          export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH"
+          esbuild --version
+          sam build
 
       - name: Upload SAM build output
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
