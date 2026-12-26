@@ -54,7 +54,9 @@ export const getEnvironmentVariables = () => ({
   GSI_GOOGLE_SUB_NAME: getGsiGoogleSubName(),
 });
 
-const DEFAULT_ALLOWED_ORIGIN = 'https://go-garret.com';
+// The site is served on www.go-garret.com, so browsers send that as the
+// Origin. Only this origin is allowed (see issue #13).
+const DEFAULT_ALLOWED_ORIGIN = 'https://www.go-garret.com';
 
 /**
  * 唯一允許的前端來源。部署時由 template.yaml 的 CorsAllowOrigin 帶進來，
