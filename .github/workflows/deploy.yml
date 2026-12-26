@@ -121,3 +121,20 @@ jobs:
           --no-confirm-changeset
           --no-fail-on-empty-changeset
           --no-disable-rollback
+
+      - name: Redeploy API Gateway stage
+        # SAM only creates a new API Gateway deployment when the API
+        # definition text changes. A change that comes only from a parameter
+        # value (such as CorsAllowOrigin) updates the REST API but leaves the
+        # live stage on the old deployment, so always publish the stage again.
+        # Stack `ydgogo` and stage `dev` come from the `dev` env in samconfig.toml.
+        run: |
+          api_id=$(aws cloudformation describe-stack-resource \
+            --stack-name ydgogo \
+            --logical-resource-id YdgogoApi \
+            --query 'StackResourceDetail.PhysicalResourceId' \
+            --output text)
+          aws apigateway create-deployment \
+            --rest-api-id "$api_id" \
+            --stage-name dev \
+            --description "CD redeploy ${GITHUB_SHA}"
