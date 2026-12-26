@@ -133,8 +133,6 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      MemorySize: 128
-      Timeout: 100
       Description: Google OAuth login handler
       Events:
         Api:
@@ -193,8 +191,6 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      MemorySize: 128
-      Timeout: 100
       Description: Google OAuth register handler
       Events:
         Api:
@@ -253,8 +249,6 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      MemorySize: 128
-      Timeout: 100
       Description: List records handler
       Events:
         Api:
@@ -304,8 +298,6 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      MemorySize: 128
-      Timeout: 100
       Description: Get single record handler
       Events:
         Api:
@@ -355,8 +347,6 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      MemorySize: 128
-      Timeout: 100
       Description: Create record handler
       Events:
         Api:
@@ -406,8 +396,6 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      MemorySize: 128
-      Timeout: 100
       Description: Update record handler
       Events:
         Api:
@@ -457,8 +445,6 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      MemorySize: 128
-      Timeout: 100
       Description: Delete record handler (soft delete)
       Events:
         Api:
@@ -524,6 +510,10 @@ Outputs:
 
 Globals:
   Function:
+    # Every function sits behind API Gateway, which waits at most 29 seconds,
+    # so a longer Lambda timeout only keeps a timed-out request running.
+    Timeout: 29
+    MemorySize: 128
     Tracing: Active
     LoggingConfig:
       LogFormat: JSON
