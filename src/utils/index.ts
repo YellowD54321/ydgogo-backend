@@ -54,6 +54,15 @@ export const getEnvironmentVariables = () => ({
   GSI_GOOGLE_SUB_NAME: getGsiGoogleSubName(),
 });
 
+const DEFAULT_ALLOWED_ORIGIN = 'https://go-garret.com';
+
+/**
+ * 唯一允許的前端來源。部署時由 template.yaml 的 CorsAllowOrigin 帶進來，
+ * sam local 會覆寫成 http://localhost:5173。
+ */
+export const getAllowedOrigin = (): string =>
+  process.env['ALLOWED_ORIGIN'] || DEFAULT_ALLOWED_ORIGIN;
+
 export const createResponse = (
   statusCode: number,
   body: Record<string, unknown> | string | null,
@@ -61,7 +70,7 @@ export const createResponse = (
 ): APIGatewayProxyResult => {
   const defaultHeaders = {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Origin': getAllowedOrigin(),
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
