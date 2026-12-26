@@ -140,4 +140,32 @@ describe('updateRecordHandler', () => {
 
     expect(result.statusCode).toBe(500);
   });
+  it('should return 413 without writing when the record is too large', async () => {
+    mockAuthenticate.mockResolvedValue(MOCK_USER);
+    const bigGameTree = { ...MOCK_GAME_TREE, padding: 'x'.repeat(400 * 1024) };
+
+    const result = await updateRecordHandler(
+      createEvent({ body: JSON.stringify({ title: 'Updated Game', gameTree: bigGameTree }) }),
+      context
+    );
+
+    expect(result.statusCode).toBe(413);
+    const body = JSON.parse(result.body);
+    expect(body.error).toBe('Record too large');
+    expect(body.details.maxBytes).toBe(380 * 1024);
+    expect(body.details.sizeBytes).toBeGreaterThan(body.details.maxBytes);
+    expect(mockUpdateRecord).not.toHaveBeenCalled();
+  });
+
+  it('should return 413 when DynamoDB rejects the item size', async () => {
+    mockAuthenticate.mockResolvedValue(MOCK_USER);
+    const dynamoError = new Error('Item size has exceeded the maximum allowed size');
+    dynamoError.name = 'ValidationException';
+    mockUpdateRecord.mockRejectedValue(dynamoError);
+
+    const result = await updateRecordHandler(createEvent(), context);
+
+    expect(result.statusCode).toBe(413);
+    expect(JSON.parse(result.body).error).toBe('Record too large');
+  });
 });
