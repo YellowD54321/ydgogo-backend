@@ -108,6 +108,10 @@ Resources:
   # DynamoDB 資料表 - 單表設計
   YdgogoTable:
     Type: AWS::DynamoDB::Table
+    # Keep the table and its game records even if a template change would
+    # remove or replace it. The deploy role has no permission to delete it.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub '${AWS::StackName}-${Stage}-ydgogo'
       BillingMode: PAY_PER_REQUEST
@@ -538,6 +542,10 @@ Globals:
     Timeout: 29
     MemorySize: 128
     Tracing: Active
+    # Every Lambda role is capped by this boundary (created by hand in IAM,
+    # see issue #29), so a template change can never grant a function more
+    # than table, SSM, log and tracing access.
+    PermissionsBoundary: !Sub 'arn:aws:iam::${AWS::AccountId}:policy/ydgogo-lambda-boundary'
     Environment:
       Variables:
         ALLOWED_ORIGIN: !Ref CorsAllowOrigin
