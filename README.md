@@ -136,22 +136,22 @@ aws ssm put-parameter --name "/ydgogo/jwt-secret" --type SecureString \
   --value "<JWT 簽章用的密鑰>" --region ap-southeast-2
 ```
 
-### 自動部署（prod）
+### 自動部署（正式網站）
 
-push 到 `master` 時，`.github/workflows/deploy.yml` 會自動部署 prod（stack：`ydgogo-prod`）：
+push 到 `master` 時，`.github/workflows/deploy.yml` 會自動部署正式網站用的 stack `ydgogo`（`samconfig.toml` 裡的 `dev` 環境，網域是 `api.go-garret.com`）。`prod` 環境（stack `ydgogo-prod`）目前沒有使用，而且和 `dev` 用同一個網域，等 #17 整理後再決定：
 
 1. **Test and build：** 沒有 AWS 權限的 job，跑 lint、test、`npm run build` 和 `sam build`，全部通過才繼續。
-2. **Deploy to prod：** 在 GitHub 的 `production` 環境裡，用 OIDC 換短期憑證，執行 `sam deploy --config-env prod --no-confirm-changeset --no-fail-on-empty-changeset --no-disable-rollback`。部署失敗時 CloudFormation 會自動回滾。
+2. **Deploy to production：** 在 GitHub 的 `production` 環境裡，用 OIDC 換短期憑證，執行 `sam deploy --config-env dev --no-confirm-changeset --no-fail-on-empty-changeset --no-disable-rollback`。部署失敗時 CloudFormation 會自動回滾。
 
 也可以在 GitHub Actions 頁面對 `master` 手動執行 Deploy 重新部署。要退回上一版，revert 有問題的 commit 再合併回 `master` 就好。
 
 需要的 AWS 與 GitHub 設定（OIDC 身分提供者、部署角色、Lambda 權限邊界 `ydgogo-lambda-boundary`、`production` 環境和 `AWS_DEPLOY_ROLE_ARN` 變數）見 issue #29。
 
-### 手動部署（備用，以及 dev）
+### 手動部署（備用）
 
 ```bash
-npm run deploy:dev    # sam build && sam deploy --config-env dev（stack：ydgogo）
-npm run deploy:prod   # sam build && sam deploy --config-env prod（stack：ydgogo-prod）
+npm run deploy:dev    # sam build && sam deploy --config-env dev（stack：ydgogo，正式網站）
+npm run deploy:prod   # sam build && sam deploy --config-env prod（stack：ydgogo-prod，目前沒有使用，見 #17）
 ```
 
 手動部署時會顯示 change set 等你確認。所有 Lambda 角色都套用 IAM 政策 `ydgogo-lambda-boundary` 當權限邊界，所以要先在帳號裡建好這個政策才能部署。完成後 CloudFormation 的 Outputs 會列出 API 網址和 DynamoDB 表名。

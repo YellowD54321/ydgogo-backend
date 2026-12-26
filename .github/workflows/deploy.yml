@@ -1,6 +1,10 @@
 name: Deploy
 
-# Deploys the prod stack (ydgogo-prod) after every push to master.
+# Deploys the live stack after every push to master.
+# The live site (api.go-garret.com) runs on the stack `ydgogo`, which is the
+# `dev` environment in samconfig.toml (both environments use the same domain,
+# see issue #17). Deploying `--config-env prod` would create a second stack
+# (`ydgogo-prod`) that clashes with the live one.
 # Security notes (see issue #29):
 # - AWS access uses GitHub OIDC; no long-lived keys are stored anywhere.
 # - Only the deploy job can request an AWS token (id-token: write), and the
@@ -19,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-prod
+  group: deploy-production
   cancel-in-progress: false
 
 jobs:
@@ -77,7 +81,7 @@ jobs:
           retention-days: 1
 
   deploy:
-    name: Deploy to prod
+    name: Deploy to production
     needs: build
     runs-on: ubuntu-latest
     environment: production
@@ -113,7 +117,7 @@ jobs:
         # the deployment fails, so the stack never stays in a failed state.
         run: >-
           sam deploy
-          --config-env prod
+          --config-env dev
           --no-confirm-changeset
           --no-fail-on-empty-changeset
           --no-disable-rollback
