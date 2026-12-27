@@ -27,7 +27,7 @@ flowchart LR
 ```
 
 - **API Gateway：** 一個 REST API，部署 stage 由 `Stage` 參數決定，有設定 `DomainName` 時會自動建立 ACM 憑證、自訂網域和 Route 53 紀錄。
-- **Lambda：** 7 支函式，Node.js 22、TypeScript，用 esbuild 打包，一支函式對應一個 API。
+- **Lambda：** 7 支函式，Node.js 24、TypeScript，用 esbuild 打包，一支函式對應一個 API。
 - **DynamoDB：** 一張表放所有資料（單表設計），按請求計費，開啟時間點還原（PITR）。
 - **SSM Parameter Store：** Google Client ID 和 JWT 密鑰沒有透過環境變數傳入時，Lambda 從 `/ydgogo/google-client-id`、`/ydgogo/jwt-secret` 讀取，並在同一個執行環境內快取。
 
@@ -120,7 +120,7 @@ npm run test:watch   # watch 模式
 
 ### CI
 
-每個 pull request 和 push 到 `master` 時，GitHub Actions（`.github/workflows/ci.yml`）會用 Node.js 22 跑 `npm run lint`、`npm test` 和 `npm run build`。CI 不會碰 AWS，部署由另一個 workflow 負責（見下方「部署」）。
+每個 pull request 和 push 到 `master` 時，GitHub Actions（`.github/workflows/ci.yml`）會用 Node.js 24 跑 `npm run lint`、`npm test` 和 `npm run build`。CI 不會碰 AWS，部署由另一個 workflow 負責（見下方「部署」）。
 
 ## 部署
 
