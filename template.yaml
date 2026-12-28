@@ -157,7 +157,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/handlers/login/googleLogin/googleLogin.googleLoginHandler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       Description: Google OAuth login handler
@@ -215,7 +215,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/handlers/register/googleRegister/googleRegister.googleRegisterHandler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       Description: Google OAuth register handler
@@ -273,7 +273,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/handlers/records/listRecords.listRecordsHandler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       Description: List records handler
@@ -322,7 +322,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/handlers/records/getRecord.getRecordHandler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       Description: Get single record handler
@@ -371,7 +371,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/handlers/records/createRecord.createRecordHandler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       Description: Create record handler
@@ -420,7 +420,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/handlers/records/updateRecord.updateRecordHandler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       Description: Update record handler
@@ -469,7 +469,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/handlers/records/deleteRecord.deleteRecordHandler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       Description: Delete record handler (soft delete)
