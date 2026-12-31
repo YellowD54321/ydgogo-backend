@@ -1,6 +1,6 @@
 {
-  "name": "delete-test-01",
-  "description": "delete-test-01-description",
+  "name": "ydgogo-backend",
+  "description": "Go Garret backend: serverless API for Go game records",
   "version": "0.0.1",
   "private": true,
   "dependencies": {

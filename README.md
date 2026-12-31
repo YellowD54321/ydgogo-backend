@@ -79,7 +79,7 @@ template.yaml   所有 AWS 資源的定義
 samconfig.toml  dev、prod 的部署設定
 ```
 
-`src/handlers/images/` 的棋盤圖片產生功能還在開發中，尚未加進 `template.yaml`，可以用 `npm run dev:image` 在本機測試。
+`src/handlers/images/` 的棋盤圖片產生功能還在開發中，刻意不放進 `template.yaml`（不部署），可以用 `npm run dev:image` 在本機測試。完整的縮圖流程（SNS、SQS、S3）見 #18。
 
 ## 本機開發
 
