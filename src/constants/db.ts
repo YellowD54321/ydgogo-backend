@@ -14,6 +14,12 @@ export const RECORD_CONFIG = {
   // DynamoDB 一筆資料上限 400 KB（409,600 bytes），含 PK、SK、時間等欄位。
   // 這裡用 title + gameTree 的 JSON 大小檢查，留約 20 KB 給其他欄位和格式差異。
   MAX_CONTENT_BYTES: 380 * 1024,
+  // 標題去掉前後空白後要有 1–100 個字（以 Unicode 字元計，中文一字算一個）
+  MAX_TITLE_LENGTH: 100,
+  // GET /records 一頁最多幾筆；超過的 limit 直接降成這個數字
+  MAX_LIST_LIMIT: 100,
 };
+
+export const INVALID_TITLE_ERROR = 'Missing or invalid title';
 
 export const RECORD_TOO_LARGE_ERROR = 'Record too large';

@@ -168,4 +168,50 @@ describe('updateRecordHandler', () => {
     expect(result.statusCode).toBe(413);
     expect(JSON.parse(result.body).error).toBe('Record too large');
   });
+
+  it('should return 400 when the title is only spaces', async () => {
+    mockAuthenticate.mockResolvedValue(MOCK_USER);
+
+    const result = await updateRecordHandler(
+      createEvent({ body: JSON.stringify({ title: '   ', gameTree: MOCK_GAME_TREE }) }),
+      context
+    );
+
+    expect(result.statusCode).toBe(400);
+    expect(JSON.parse(result.body).error).toBe('Missing or invalid title');
+    expect(mockUpdateRecord).not.toHaveBeenCalled();
+  });
+
+  it('should store the trimmed title', async () => {
+    mockAuthenticate.mockResolvedValue(MOCK_USER);
+    mockUpdateRecord.mockResolvedValue({ recordId: 'record-456', title: 'Updated Game' });
+
+    const result = await updateRecordHandler(
+      createEvent({ body: JSON.stringify({ title: '  Updated Game ', gameTree: MOCK_GAME_TREE }) }),
+      context
+    );
+
+    expect(result.statusCode).toBe(200);
+    expect(mockUpdateRecord).toHaveBeenCalledWith(
+      'user-123', 'record-456', 'Updated Game', MOCK_GAME_TREE
+    );
+  });
+
+  it('should accept a 100-character title and reject 101 characters', async () => {
+    mockAuthenticate.mockResolvedValue(MOCK_USER);
+    mockUpdateRecord.mockResolvedValue({ recordId: 'record-456', title: 'a'.repeat(100) });
+
+    const ok = await updateRecordHandler(
+      createEvent({ body: JSON.stringify({ title: 'a'.repeat(100), gameTree: MOCK_GAME_TREE }) }),
+      context
+    );
+    const tooLong = await updateRecordHandler(
+      createEvent({ body: JSON.stringify({ title: 'a'.repeat(101), gameTree: MOCK_GAME_TREE }) }),
+      context
+    );
+
+    expect(ok.statusCode).toBe(200);
+    expect(tooLong.statusCode).toBe(400);
+    expect(mockUpdateRecord).toHaveBeenCalledTimes(1);
+  });
 });
