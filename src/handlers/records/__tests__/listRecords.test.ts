@@ -101,4 +101,29 @@ describe('listRecordsHandler', () => {
 
     expect(result.statusCode).toBe(500);
   });
+
+  it('should reduce a limit above 100 to 100', async () => {
+    mockAuthenticate.mockResolvedValue(MOCK_USER);
+    mockListRecords.mockResolvedValue({ records: [], nextCursor: null });
+
+    const result = await listRecordsHandler(
+      createEvent({ queryStringParameters: { limit: '100000' } }),
+      context
+    );
+
+    expect(result.statusCode).toBe(200);
+    expect(mockListRecords).toHaveBeenCalledWith('user-123', 100, undefined);
+  });
+
+  it('should keep a limit of exactly 100', async () => {
+    mockAuthenticate.mockResolvedValue(MOCK_USER);
+    mockListRecords.mockResolvedValue({ records: [], nextCursor: null });
+
+    await listRecordsHandler(
+      createEvent({ queryStringParameters: { limit: '100' } }),
+      context
+    );
+
+    expect(mockListRecords).toHaveBeenCalledWith('user-123', 100, undefined);
+  });
 });

@@ -3,7 +3,8 @@ import { authenticate } from '@/middleware/authMiddleware';
 import { createRecord } from '@/services/recordService';
 import { createErrorResponse, createSuccessResponse } from '@/utils';
 import { checkRecordSize, isItemTooLargeError } from '@/utils/recordSize';
-import { RECORD_TOO_LARGE_ERROR } from '@/constants/db';
+import { INVALID_TITLE_ERROR, RECORD_TOO_LARGE_ERROR } from '@/constants/db';
+import { normalizeTitle } from '@/utils/recordInput';
 
 export const createRecordHandler = async (
   event: APIGatewayProxyEvent,
@@ -19,17 +20,19 @@ export const createRecordHandler = async (
       return createErrorResponse(400, 'Missing request body');
     }
 
-    let body: { title?: string; gameTree?: Record<string, unknown> };
+    let body: { title?: unknown; gameTree?: Record<string, unknown> };
     try {
       body = JSON.parse(event.body);
     } catch {
       return createErrorResponse(400, 'Invalid JSON format');
     }
 
-    const { title, gameTree } = body;
+    const { gameTree } = body;
 
-    if (!title || typeof title !== 'string') {
-      return createErrorResponse(400, 'Missing or invalid title');
+    // 存去掉前後空白的標題；全是空白或超過字數上限就擋下來
+    const title = normalizeTitle(body.title);
+    if (title === null) {
+      return createErrorResponse(400, INVALID_TITLE_ERROR);
     }
 
     if (!gameTree || typeof gameTree !== 'object') {

@@ -35,6 +35,7 @@ Authorization: Bearer <JWT_TOKEN>
 
 - **GET** `/records`
 - Query 參數（可選）：`limit`, `cursor`（分頁用）
+  - `limit`：正整數，一頁最多 100 筆。大於 100 的值會直接降成 100（不報錯）；不是正整數回 `400 Invalid limit parameter`。
 - Response 200：
 ```json
 {
@@ -75,6 +76,7 @@ Authorization: Bearer <JWT_TOKEN>
   "gameTree": { /* ISerializedMoveTree */ }
 }
 ```
+- `title`：去掉前後空白後要有 1–100 個字（以 Unicode 字元計，中文、emoji 各算一個），存的是去掉前後空白的值。不符合回 `400 Missing or invalid title`。
 - Response 201：
 ```json
 {
@@ -95,6 +97,7 @@ Authorization: Bearer <JWT_TOKEN>
   "gameTree": { /* ISerializedMoveTree */ }
 }
 ```
+- `title`：規則同新增棋譜（1–100 字，去掉前後空白後存）。
 - Response 200：同 GET 單一棋譜
 - 404：棋譜不存在或非本人
 - （可選）409：版本衝突，見「衝突處理」章節
