@@ -7,9 +7,16 @@ jest.mock('@/middleware/authMiddleware', () => ({
 }));
 
 const mockUpdateRecord = jest.fn();
-jest.mock('@/services/recordService', () => ({
-  updateRecord: (...args: unknown[]) => mockUpdateRecord(...args),
-}));
+jest.mock('@/services/recordService', () => {
+  const actual = jest.requireActual('@/services/recordService');
+  return {
+    updateRecord: (...args: unknown[]) => mockUpdateRecord(...args),
+    RecordConflictError: actual.RecordConflictError,
+    isRecordConflictError: actual.isRecordConflictError,
+  };
+});
+
+const { RecordConflictError } = jest.requireActual('@/services/recordService');
 
 const MOCK_GAME_TREE = {
   nodes: { root: { move: null } },
@@ -64,7 +71,7 @@ describe('updateRecordHandler', () => {
     expect(result.statusCode).toBe(200);
     expect(JSON.parse(result.body)).toEqual(mockResult);
     expect(mockUpdateRecord).toHaveBeenCalledWith(
-      'user-123', 'record-456', 'Updated Game', MOCK_GAME_TREE
+      'user-123', 'record-456', 'Updated Game', MOCK_GAME_TREE, undefined
     );
   });
 
@@ -193,7 +200,7 @@ describe('updateRecordHandler', () => {
 
     expect(result.statusCode).toBe(200);
     expect(mockUpdateRecord).toHaveBeenCalledWith(
-      'user-123', 'record-456', 'Updated Game', MOCK_GAME_TREE
+      'user-123', 'record-456', 'Updated Game', MOCK_GAME_TREE, undefined
     );
   });
 
@@ -213,5 +220,72 @@ describe('updateRecordHandler', () => {
     expect(ok.statusCode).toBe(200);
     expect(tooLong.statusCode).toBe(400);
     expect(mockUpdateRecord).toHaveBeenCalledTimes(1);
+  });
+
+  describe('expectedUpdatedAt (conflict check)', () => {
+    const bodyWith = (expectedUpdatedAt: unknown) =>
+      JSON.stringify({ title: 'Updated Game', gameTree: MOCK_GAME_TREE, expectedUpdatedAt });
+
+    it('passes expectedUpdatedAt to the service and returns 200 when it matches', async () => {
+      mockAuthenticate.mockResolvedValue(MOCK_USER);
+      mockUpdateRecord.mockResolvedValue({ recordId: 'record-456', updatedAt: '2024-01-03' });
+
+      const result = await updateRecordHandler(
+        createEvent({ body: bodyWith('2024-01-02T00:00:00.000Z') }),
+        context
+      );
+
+      expect(result.statusCode).toBe(200);
+      expect(mockUpdateRecord).toHaveBeenCalledWith(
+        'user-123', 'record-456', 'Updated Game', MOCK_GAME_TREE, '2024-01-02T00:00:00.000Z'
+      );
+    });
+
+    it('returns 409 with the current updatedAt when it does not match', async () => {
+      mockAuthenticate.mockResolvedValue(MOCK_USER);
+      mockUpdateRecord.mockRejectedValue(new RecordConflictError('2024-01-05T00:00:00.000Z'));
+
+      const result = await updateRecordHandler(
+        createEvent({ body: bodyWith('2024-01-02T00:00:00.000Z') }),
+        context
+      );
+
+      expect(result.statusCode).toBe(409);
+      const body = JSON.parse(result.body);
+      expect(body.error).toBe('Record was changed on another device');
+      expect(body.details.currentUpdatedAt).toBe('2024-01-05T00:00:00.000Z');
+    });
+
+    it('returns 404 when the record does not exist', async () => {
+      mockAuthenticate.mockResolvedValue(MOCK_USER);
+      mockUpdateRecord.mockResolvedValue(null);
+
+      const result = await updateRecordHandler(
+        createEvent({ body: bodyWith('2024-01-02T00:00:00.000Z') }),
+        context
+      );
+
+      expect(result.statusCode).toBe(404);
+    });
+
+    it('treats null like a missing field', async () => {
+      mockAuthenticate.mockResolvedValue(MOCK_USER);
+      mockUpdateRecord.mockResolvedValue({ recordId: 'record-456' });
+
+      const result = await updateRecordHandler(createEvent({ body: bodyWith(null) }), context);
+
+      expect(result.statusCode).toBe(200);
+      expect(mockUpdateRecord.mock.calls[0][4]).toBeUndefined();
+    });
+
+    it.each([123, '', {}, true])('returns 400 for an invalid value (%p)', async (value) => {
+      mockAuthenticate.mockResolvedValue(MOCK_USER);
+
+      const result = await updateRecordHandler(createEvent({ body: bodyWith(value) }), context);
+
+      expect(result.statusCode).toBe(400);
+      expect(JSON.parse(result.body).error).toBe('Invalid expectedUpdatedAt');
+      expect(mockUpdateRecord).not.toHaveBeenCalled();
+    });
   });
 });

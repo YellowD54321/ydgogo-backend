@@ -23,3 +23,7 @@ export const RECORD_CONFIG = {
 export const INVALID_TITLE_ERROR = 'Missing or invalid title';
 
 export const RECORD_TOO_LARGE_ERROR = 'Record too large';
+
+export const RECORD_CONFLICT_ERROR = 'Record was changed on another device';
+
+export const INVALID_EXPECTED_UPDATED_AT_ERROR = 'Invalid expectedUpdatedAt';
