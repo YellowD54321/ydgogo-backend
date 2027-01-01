@@ -11,6 +11,9 @@ export const USER_ALREADY_EXISTS_ERROR = 'UserAlreadyExistsError';
 
 export const RECORD_CONFIG = {
   SK_PREFIX: 'RECORD#',
+  // 棋譜另外寫一個 listPK（= USER#{userId}），之後的索引（#52）用它 + updatedAt
+  // 依最後編輯時間排序。只有棋譜有這個欄位，使用者和登入資料沒有，索引才會保持精簡。
+  LIST_PK_PREFIX: 'USER#',
   // DynamoDB 一筆資料上限 400 KB（409,600 bytes），含 PK、SK、時間等欄位。
   // 這裡用 title + gameTree 的 JSON 大小檢查，留約 20 KB 給其他欄位和格式差異。
   MAX_CONTENT_BYTES: 380 * 1024,

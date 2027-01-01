@@ -51,7 +51,8 @@
     "dev": "npm run sam:local:api",
     "deploy:dev": "npm run sam:deploy:dev",
     "deploy:prod": "npm run sam:deploy:prod",
-    "dev:image": "node --no-experimental-strip-types -r ts-node/register -r tsconfig-paths/register src/scripts/localImageServer.ts"
+    "dev:image": "node --no-experimental-strip-types -r ts-node/register -r tsconfig-paths/register src/scripts/localImageServer.ts",
+    "db:backfill-list-pk": "node --no-experimental-strip-types -r ts-node/register -r tsconfig-paths/register src/scripts/backfillListPK.ts"
   },
   "jest": {
     "preset": "ts-jest",
