@@ -28,9 +28,12 @@ export interface RecordListItem {
  * currentUpdatedAt 是資料庫目前的 updatedAt，讓前端決定要怎麼處理衝突。
  */
 export class RecordConflictError extends Error {
-  constructor(public currentUpdatedAt: string) {
+  readonly currentUpdatedAt: string;
+
+  constructor(currentUpdatedAt: string) {
     super('Record conflict');
     this.name = 'RecordConflictError';
+    this.currentUpdatedAt = currentUpdatedAt;
   }
 }
 
