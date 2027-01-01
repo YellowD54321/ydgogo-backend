@@ -3,6 +3,7 @@ import {
   getRecord,
   createRecord,
   updateRecord,
+  RecordConflictError,
   deleteRecord,
 } from '../recordService';
 import { USER_CONFIG, RECORD_CONFIG } from '../../constants/db';
@@ -328,6 +329,101 @@ describe('recordService', () => {
       await expect(
         updateRecord(MOCK_USER_ID, MOCK_RECORD_ID, 'Updated', MOCK_GAME_TREE)
       ).rejects.toThrow('Internal error');
+    });
+
+    describe('with expectedUpdatedAt', () => {
+      const EXPECTED = '2024-01-02T00:00:00.000Z';
+      const conditionalError = (item?: Record<string, unknown>) => {
+        const error = new Error('The conditional request failed') as Error & {
+          Item?: Record<string, unknown>;
+        };
+        error.name = 'ConditionalCheckFailedException';
+        if (item) error.Item = item;
+        return error;
+      };
+
+      it('adds the updatedAt condition and asks for the old item on failure', async () => {
+        mockSend.mockResolvedValue({ Attributes: { recordId: MOCK_RECORD_ID } });
+
+        await updateRecord(MOCK_USER_ID, MOCK_RECORD_ID, 'Updated', MOCK_GAME_TREE, EXPECTED);
+
+        const input = mockSend.mock.calls[0][0].input ?? mockSend.mock.calls[0][0];
+        expect(input.ConditionExpression).toBe(
+          'attribute_exists(PK) AND attribute_not_exists(deletedAt) AND updatedAt = :expectedUpdatedAt'
+        );
+        expect(input.ExpressionAttributeValues[':expectedUpdatedAt']).toBe(EXPECTED);
+        expect(input.ReturnValuesOnConditionCheckFailure).toBe('ALL_OLD');
+      });
+
+      it('returns the updated record when updatedAt matches', async () => {
+        const attrs = {
+          recordId: MOCK_RECORD_ID,
+          title: 'Updated',
+          gameTree: MOCK_GAME_TREE,
+          createdAt: MOCK_DATE,
+          updatedAt: MOCK_DATE,
+        };
+        mockSend.mockResolvedValue({ Attributes: attrs });
+
+        const result = await updateRecord(
+          MOCK_USER_ID, MOCK_RECORD_ID, 'Updated', MOCK_GAME_TREE, EXPECTED
+        );
+
+        expect(result).toEqual(attrs);
+      });
+
+      it('throws RecordConflictError with the current updatedAt when it differs', async () => {
+        mockSend.mockRejectedValue(
+          conditionalError({ PK: { S: 'USER#x' }, updatedAt: { S: '2024-01-05T00:00:00.000Z' } })
+        );
+
+        const promise = updateRecord(
+          MOCK_USER_ID, MOCK_RECORD_ID, 'Updated', MOCK_GAME_TREE, EXPECTED
+        );
+
+        await expect(promise).rejects.toBeInstanceOf(RecordConflictError);
+        await expect(promise).rejects.toMatchObject({
+          currentUpdatedAt: '2024-01-05T00:00:00.000Z',
+        });
+      });
+
+      it('returns null when the record does not exist', async () => {
+        mockSend.mockRejectedValue(conditionalError());
+
+        const result = await updateRecord(
+          MOCK_USER_ID, MOCK_RECORD_ID, 'Updated', MOCK_GAME_TREE, EXPECTED
+        );
+
+        expect(result).toBeNull();
+      });
+
+      it('returns null when the record was deleted', async () => {
+        mockSend.mockRejectedValue(
+          conditionalError({
+            updatedAt: { S: '2024-01-05T00:00:00.000Z' },
+            deletedAt: { S: '2024-01-06T00:00:00.000Z' },
+          })
+        );
+
+        const result = await updateRecord(
+          MOCK_USER_ID, MOCK_RECORD_ID, 'Updated', MOCK_GAME_TREE, EXPECTED
+        );
+
+        expect(result).toBeNull();
+      });
+    });
+
+    it('keeps the old condition when expectedUpdatedAt is not given', async () => {
+      mockSend.mockResolvedValue({ Attributes: { recordId: MOCK_RECORD_ID } });
+
+      await updateRecord(MOCK_USER_ID, MOCK_RECORD_ID, 'Updated', MOCK_GAME_TREE);
+
+      const input = mockSend.mock.calls[0][0].input ?? mockSend.mock.calls[0][0];
+      expect(input.ConditionExpression).toBe(
+        'attribute_exists(PK) AND attribute_not_exists(deletedAt)'
+      );
+      expect(input.ExpressionAttributeValues).not.toHaveProperty(':expectedUpdatedAt');
+      expect(input).not.toHaveProperty('ReturnValuesOnConditionCheckFailure');
     });
   });
 

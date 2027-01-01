@@ -94,13 +94,29 @@ Authorization: Bearer <JWT_TOKEN>
 ```json
 {
   "title": "string",
-  "gameTree": { /* ISerializedMoveTree */ }
+  "gameTree": { /* ISerializedMoveTree */ },
+  "expectedUpdatedAt": "string（選填）"
 }
 ```
 - `title`：規則同新增棋譜（1–100 字，去掉前後空白後存）。
+- `expectedUpdatedAt`（選填）：前端上次拿到的 `updatedAt`。有帶時，只有資料庫的 `updatedAt` 跟它一樣才會更新；沒帶（或是 `null`）就跟以前一樣直接覆蓋。不是非空字串回 `400 Invalid expectedUpdatedAt`。
 - Response 200：同 GET 單一棋譜
-- 404：棋譜不存在或非本人
-- （可選）409：版本衝突，見「衝突處理」章節
+- 404：棋譜不存在、已刪除或非本人
+- 409：有帶 `expectedUpdatedAt`，但棋譜已經被別台裝置改過，見下面「衝突處理」
+
+#### 衝突處理
+
+離線的裝置上線後可能會蓋掉別台裝置較新的修改，所以更新時可以帶 `expectedUpdatedAt` 做檢查：
+
+- DynamoDB 的 `ConditionExpression` 多加 `updatedAt = :expectedUpdatedAt`，並用 `ReturnValuesOnConditionCheckFailure: 'ALL_OLD'` 拿回舊資料，分辨是「不存在」(404) 還是「版本不同」(409)。
+- 409 Response：
+```json
+{
+  "error": "Record was changed on another device",
+  "details": { "currentUpdatedAt": "2024-01-05T00:00:00.000Z" }
+}
+```
+- 前端收到 409 後可以重新 GET 最新的棋譜，再決定要保留哪一份（ydgogo#79）。
 
 ### 5. 刪除棋譜
 

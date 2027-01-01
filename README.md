@@ -59,7 +59,7 @@ flowchart LR
 | GET | `/records` | 是 | 列出自己的棋譜，可帶 `limit`、`cursor` 分頁 | 200 |
 | GET | `/records/{recordId}` | 是 | 取得單一棋譜（含 gameTree） | 200 |
 | POST | `/records` | 是 | 新增棋譜，body 需要 `title`、`gameTree` | 201 |
-| PUT | `/records/{recordId}` | 是 | 更新棋譜的 `title`、`gameTree` | 200 |
+| PUT | `/records/{recordId}` | 是 | 更新棋譜的 `title`、`gameTree`；可帶 `expectedUpdatedAt`，版本不同回 409 | 200 |
 | DELETE | `/records/{recordId}` | 是 | 軟刪除棋譜 | 204 |
 
 錯誤回應格式為 `{ "error": "<訊息>" }`。request 與 response 的完整欄位見 [docs/records/records-api-spec.md](docs/records/records-api-spec.md)。
