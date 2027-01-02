@@ -58,6 +58,10 @@ const readStringAttribute = (
   return undefined;
 };
 
+/** 棋譜的 listPK：同一個使用者的棋譜放在同一個索引分區（#51） */
+export const toListPK = (userId: string): string =>
+  `${RECORD_CONFIG.LIST_PK_PREFIX}${userId}`;
+
 export interface ListRecordsResult {
   records: RecordListItem[];
   nextCursor: string | null;
@@ -161,6 +165,7 @@ export const createRecord = async (
       Item: {
         PK: `${USER_CONFIG.PK_PREFIX}${userId}`,
         SK: `${RECORD_CONFIG.SK_PREFIX}${recordId}`,
+        listPK: toListPK(userId),
         recordId,
         title,
         gameTree,
@@ -199,8 +204,9 @@ export const updateRecord = async (
           PK: `${USER_CONFIG.PK_PREFIX}${userId}`,
           SK: `${RECORD_CONFIG.SK_PREFIX}${recordId}`,
         },
+        // 順便補上 listPK，舊棋譜被編輯時也會有（#51）
         UpdateExpression:
-          'SET title = :title, gameTree = :gameTree, updatedAt = :updatedAt',
+          'SET title = :title, gameTree = :gameTree, updatedAt = :updatedAt, listPK = :listPK',
         // 已刪除（有 deletedAt）的棋譜不能再更新；有帶版本時 updatedAt 也要一致
         ConditionExpression: checkVersion
           ? 'attribute_exists(PK) AND attribute_not_exists(deletedAt) AND updatedAt = :expectedUpdatedAt'
@@ -209,6 +215,7 @@ export const updateRecord = async (
           ':title': title,
           ':gameTree': gameTree,
           ':updatedAt': now,
+          ':listPK': toListPK(userId),
           ...(checkVersion && { ':expectedUpdatedAt': expectedUpdatedAt }),
         },
         ReturnValues: 'ALL_NEW',

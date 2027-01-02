@@ -44,11 +44,23 @@ flowchart LR
 | --- | --- | --- | --- |
 | 使用者資料 | `USER#<userId>` | `PROFILE` | userId、createdAt、updatedAt |
 | Google 登入綁定 | `USER#<userId>` | `AUTH#GOOGLE` | `googleSub`（GSI 的 key）、email |
-| 棋譜 | `USER#<userId>` | `RECORD#<recordId>` | title、gameTree、createdAt、updatedAt、deletedAt |
+| 棋譜 | `USER#<userId>` | `RECORD#<recordId>` | listPK、title、gameTree、createdAt、updatedAt、deletedAt |
 
 - 同一個使用者的資料都在同一個 partition，列出棋譜只要一次 `Query`（`PK = USER#<userId>` 且 `SK` 開頭是 `RECORD#`）。
 - GSI `byGoogleSub-gsi` 以 `googleSub` 為 key，登入時用 Google 帳號反查使用者。
 - 刪除是軟刪除：寫入 `deletedAt`，查詢時排除。
+- 棋譜另外存 `listPK`（值跟 PK 一樣是 `USER#<userId>`），新增和更新時都會寫入。之後要加的索引（#52）用 `listPK` + `updatedAt`，讓列表照最後編輯時間排序。使用者和登入資料沒有這個欄位，索引裡只會有棋譜。
+
+### 補上舊棋譜的 listPK
+
+`listPK` 上線前建立、之後又沒被編輯過的棋譜沒有這個欄位，要跑一次 `src/scripts/backfillListPK.ts` 補上。預設只試跑，印出會改幾筆；加 `--apply` 才寫入。已經有 `listPK` 的棋譜不會動，重跑也安全。
+
+```bash
+TABLE_NAME=<表格名稱> npm run db:backfill-list-pk              # 試跑
+TABLE_NAME=<表格名稱> npm run db:backfill-list-pk -- --apply   # 寫入
+```
+
+跑之前要先設好 AWS 憑證和區域（`AWS_REGION=ap-southeast-2`）。連本機的 DynamoDB Local 時另外加 `DYNAMODB_ENDPOINT=http://localhost:8000`。
 
 ## API
 

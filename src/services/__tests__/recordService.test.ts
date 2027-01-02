@@ -241,6 +241,7 @@ describe('recordService', () => {
           Item: {
             PK: `${USER_CONFIG.PK_PREFIX}${MOCK_USER_ID}`,
             SK: `${RECORD_CONFIG.SK_PREFIX}mock-record-uuid`,
+            listPK: `USER#${MOCK_USER_ID}`,
             recordId: 'mock-record-uuid',
             title: 'New Game',
             gameTree: MOCK_GAME_TREE,
@@ -292,6 +293,31 @@ describe('recordService', () => {
             'attribute_exists(PK) AND attribute_not_exists(deletedAt)',
           ReturnValues: 'ALL_NEW',
         })
+      );
+    });
+
+    it('should write listPK on update so older records get it too', async () => {
+      mockSend.mockResolvedValue({
+        Attributes: {
+          recordId: MOCK_RECORD_ID,
+          title: 'Updated Game',
+          gameTree: MOCK_GAME_TREE,
+          createdAt: MOCK_DATE,
+          updatedAt: MOCK_DATE,
+        },
+      });
+
+      await updateRecord(
+        MOCK_USER_ID,
+        MOCK_RECORD_ID,
+        'Updated Game',
+        MOCK_GAME_TREE
+      );
+
+      const params = mockSend.mock.calls[0][0];
+      expect(params.UpdateExpression).toContain('listPK = :listPK');
+      expect(params.ExpressionAttributeValues[':listPK']).toBe(
+        `USER#${MOCK_USER_ID}`
       );
     });
 

@@ -12,6 +12,7 @@
 |------|------|------|
 | PK | S | `USER#${userId}` |
 | SK | S | `RECORD#${recordId}` |
+| listPK | S | `USER#${userId}`，新增和更新時寫入，給依 updatedAt 排序的索引用（#51、#52） |
 | recordId | S | uuid v7，唯一識別 |
 | title | S | 棋譜標題 |
 | gameTree | M | ISerializedMoveTree（JSON 結構） |
